@@ -92,11 +92,11 @@ def _make_opt(model, cfg: Config):
 
 
 @torch.no_grad()
-def _evaluate(model, x, y, bs: int = 2500) -> tuple[float, float]:
+def _evaluate(model, x, y, bs: int = 1000) -> tuple[float, float]:
     model.eval()
     correct, loss = 0, 0.0
     for i in range(0, len(x), bs):
-        out = model(x[i:i + bs])
+        out = model(data_mod.normalize(x[i:i + bs]))
         loss += F.cross_entropy(out, y[i:i + bs], reduction="sum").item()
         correct += (out.argmax(1) == y[i:i + bs]).sum().item()
     return 100.0 * correct / len(x), loss / len(x)
@@ -122,7 +122,7 @@ def run(cfg: Config) -> dict:
             return json.load(f)
 
     device = torch.device(cfg.device if torch.cuda.is_available() or cfg.device == "cpu" else "cpu")
-    torch.backends.cudnn.benchmark = True
+    torch.backends.cudnn.benchmark = False   # benchmark workspaces OOM when runs share a GPU
 
     # ---------------------------------------------------------------- topology & mixing
     G = make_graph(cfg.graph, cfg.num_clients, cfg.topology_seed, intra_prob=cfg.intra_prob)
@@ -196,7 +196,7 @@ def run(cfg: Config) -> dict:
                     bi = perm[b:b + cfg.batch_size]
                     if bi.numel() < 2:               # BatchNorm needs >1 sample
                         continue
-                    loss = F.cross_entropy(model(xtr[bi]), ytr[bi])
+                    loss = F.cross_entropy(model(data_mod.normalize(xtr[bi])), ytr[bi])
                     opt.zero_grad(set_to_none=True)
                     loss.backward()
                     opt.step()

@@ -10,9 +10,10 @@ import torch
 
 
 def load_cifar10(data_dir: str, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return (x_train, y_train, x_test, y_test) as normalised float tensors on ``device``.
+    """Return (x_train, y_train, x_test, y_test) on ``device``.
 
-    Normalisation: (x / 255 - 0.5) / 0.5. No augmentation.
+    Images are kept as uint8 NCHW (4x less device memory, so several runs can share
+    one GPU); apply :func:`normalize` per batch. No augmentation.
     """
     from torchvision.datasets import CIFAR10
 
@@ -21,11 +22,16 @@ def load_cifar10(data_dir: str, device: torch.device) -> Tuple[torch.Tensor, tor
     te = CIFAR10(data_dir, train=False, download=download)
 
     def to_t(ds):
-        x = torch.from_numpy(ds.data).permute(0, 3, 1, 2).float().div_(255.0).sub_(0.5).div_(0.5)
+        x = torch.from_numpy(ds.data).permute(0, 3, 1, 2).contiguous()
         y = torch.as_tensor(ds.targets, dtype=torch.long)
         return x.to(device), y.to(device)
 
     return (*to_t(tr), *to_t(te))
+
+
+def normalize(x: torch.Tensor) -> torch.Tensor:
+    """uint8 -> float, (x / 255 - 0.5) / 0.5."""
+    return x.float().div_(127.5).sub_(1.0)
 
 
 def dirichlet_partition(labels: np.ndarray, num_clients: int, alpha: float, seed: int,
